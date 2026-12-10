@@ -14,12 +14,12 @@ button{background:#245fdb;color:white;border:0;border-radius:10px;padding:12px 1
 @media(max-width:650px){.grid{grid-template-columns:1fr 1fr}.controls{grid-template-columns:1fr 1fr}.controls label:last-child{grid-column:1/-1}}
 body{background:radial-gradient(ellipse at top,#14254b 0%,#080e19 48%);font-variant-numeric:tabular-nums}main{max-width:1100px}header{padding:18px 0;border-bottom:1px solid #26364d}h1{font-size:32px;letter-spacing:-1.5px}.card,.controls,.row{background:linear-gradient(145deg,#152238,#0e1727);box-shadow:0 8px 24px #0002;border-color:#293b58}.value{font-size:30px;letter-spacing:-1px}.badge{color:#54e4bb;background:#102c2c}.notice{font-size:13px;background:#181e2c;border-color:#38445a;color:#bac9df}button{background:#3468f5;padding:14px 18px}#autoBtn{background:#193354;color:#b8d2ff}.empty{background:#101a2a}.status{width:100%}a{color:#8db4ff}details{margin:16px 0}summary{cursor:pointer;color:#afc7ef;padding:10px 0}input{font-size:16px}@media(max-width:650px){h1{font-size:28px}.grid .card:last-child{grid-column:1/-1}.actions button{flex:1}.controls{gap:10px}}</style></head>
 <body><main>
-<header><div><h1>BASE<span style='color:#598bff'> / </span>ARB <small style='font-size:12px;color:#789bff'>V3</small></h1><div class="muted">Base network · public market data · read-only research terminal v3</div></div><span class="badge">WALLET: NOT CONNECTED · EXECUTION: OFF</span></header>
+<header><div><h1>BASE<span style='color:#598bff'> / </span>ARB <small style='font-size:12px;color:#789bff'>V4</small></h1><div class="muted">Base network · public market data · read-only research terminal v4</div></div><span class="badge">WALLET: NOT CONNECTED · EXECUTION: OFF</span></header>
 <div class="notice"><strong>Research estimates only.</strong> Model assumes two balanced constant-product pools and user-entered fees. Actual concentrated/stable liquidity, live quotes, loan availability and atomic execution are not verified. No wallet or trades.</div>
 <div class="grid"><div class="card"><div class="label">Base pools loaded</div><div class="value" id="poolCount">—</div></div><div class="card"><div class="label">Eligible pool routes</div><div class="value" id="candidateCount">—</div></div><div class="card"><div class="label">Modeled ≥ minimum net profit</div><div class="value" id="qualifiedCount">0</div></div></div>
 <details open><summary>Scanner settings</summary><div class="controls"><label>Minimum net profit target (USD)<input id="minProfit" type="number" min="0" step="100" value="5000"></label><label>Assumed loan fee (%)<input id="loanFee" type="number" min="0" step="0.01" value="0.05"></label><label>Gas / execution reserve (USD)<input id="gasReserve" type="number" min="0" step="0.1" value="2"></label><label>Assumed DEX fee per swap (%)<input id="dexFee" type="number" min="0" max="99" step="0.01" value="0.3"></label><label>Minimum pool liquidity (USD)<input id="minLiq" type="number" min="0" value="100000"></label><label>Maximum hypothetical loan (USD)<input id="maxLoan" type="number" min="1" value="1000000"></label></div></details>
 <div class="actions"><button id="scanBtn">Scan Base markets</button><button id="autoBtn">Start auto scan</button><span class="status" id="status">Ready. No wallet required.</span></div><div id="results" class="results"><div class="empty">Tap “Scan Base markets” to fetch public pool listings.</div></div>
-<section class="card" style="margin-top:16px"><strong>ON-CHAIN QUOTE LAB</strong><p class="muted">Uniswap V3 · exact-input quotes at a common block · USDC round trips</p><button id="chainBtn">Run on-chain scan</button><div id="chainStatus" class="details" role="status">Ready. Separate from the hypothetical market scanner.</div><div id="chainResults" class="results"></div></section><div class="card" style="margin-top:16px"><strong>Recent qualifying model estimates</strong><div id="history" class="details"></div></div><footer>DexScreener search data, limited asset coverage. Estimated reserves are derived from reported USD liquidity and relative prices, not on-chain reserves. All routes use a hypothetical constant-product model, including pools that may use different curves. Fees and loan cap are assumptions, not quotes. No verified opportunities or executable transactions. Auto scan runs only while this page is visible; iOS may suspend it.</footer>
+<section class="card" style="margin-top:16px"><strong>ON-CHAIN QUOTE LAB</strong><p class="muted">Uniswap V3 + Aerodrome + Slipstream · block-pinned quotes · Aave USDC funding screen</p><button id="chainBtn">Run on-chain scan</button> <button id="chainAuto">Start on-chain auto</button><div id="funding" class="details"></div><div id="session" class="details"></div><div id="bestQuotes" class="details"></div><div id="chainStatus" class="details" role="status">Ready. Separate from the hypothetical market scanner.</div><div id="chainResults" class="results"></div></section><div class="card" style="margin-top:16px"><strong>Recent qualifying model estimates</strong><div id="history" class="details"></div></div><footer>DexScreener search data, limited asset coverage. Estimated reserves are derived from reported USD liquidity and relative prices, not on-chain reserves. All routes use a hypothetical constant-product model, including pools that may use different curves. Fees and loan cap are assumptions, not quotes. No verified opportunities or executable transactions. Auto scan runs only while this page is visible; iOS may suspend it.</footer>
 </main>
 <script>
 "use strict";
@@ -70,26 +70,65 @@ el("scanBtn").onclick=scan;el("autoBtn").onclick=()=>{if(timer){clearInterval(ti
 <script type="module">
 import {createPublicClient,http,parseAbi,formatUnits,parseUnits} from "https://esm.sh/viem@2.21.54";
 const client=createPublicClient({transport:http("https://mainnet.base.org",{retryCount:0,timeout:10000})});
-const factory="0x33128a8fC17869897dcE68Ed026d694621f6FDfD",quoter="0x3d4e44Eb1374240CE5F1B871ab261CD16335B76a";
-const usdc="0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",weth="0x4200000000000000000000000000000000000006";
-const factoryAbi=parseAbi(["function getPool(address,address,uint24) view returns (address)"]);
-const quoteAbi=parseAbi(["function quoteExactInputSingle((address tokenIn,address tokenOut,uint256 amountIn,uint24 fee,uint160 sqrtPriceLimitX96) params) returns (uint256 amountOut,uint160 sqrtPriceX96After,uint32 initializedTicksCrossed,uint256 gasEstimate)"]);
-const poolAbi=parseAbi(["function liquidity() view returns (uint128)"]);
-const fees=[100,500,3000,10000];
-const status=document.getElementById("chainStatus"),out=document.getElementById("chainResults"),btn=document.getElementById("chainBtn");
-async function read(address,abi,functionName,args,blockNumber){return client.readContract({address,abi,functionName,args,blockNumber})}
-async function quote(a,b,fee,amount,blockNumber){const {result}=await client.simulateContract({address:quoter,abi:quoteAbi,functionName:"quoteExactInputSingle",args:[{tokenIn:a,tokenOut:b,amountIn:amount,fee,sqrtPriceLimitX96:0n}],blockNumber});return result[0]}
-btn.onclick=async()=>{btn.disabled=true;out.replaceChildren();try{
- if(await client.getChainId()!==8453)throw Error("Wrong RPC network");
- const block=await client.getBlockNumber(),target=Number(document.getElementById("minProfit").value),cap=Number(document.getElementById("maxLoan").value),loan=Number(document.getElementById("loanFee").value)/100,gas=Number(document.getElementById("gasReserve").value);
- if(![target,cap,loan,gas].every(Number.isFinite)||target<0||cap<1||loan<0||gas<0)throw Error("Invalid settings");
- status.textContent="Reading pool liquidity at block "+block+"…";
- const pools=[];for(const fee of fees){const address=await read(factory,factoryAbi,"getPool",[usdc,weth,fee],block);if(/^0x0{40}$/i.test(address))continue;const liquidity=await read(address,poolAbi,"liquidity",[],block);if(liquidity>0n)pools.push({fee,address})}
- const sizes=[1000,10000,100000,1000000].filter(x=>x<=cap);if(!sizes.includes(cap))sizes.push(cap);
- let best=null,hits=[],ok=0,failed=0;
- for(const q of sizes){const input=parseUnits(q.toFixed(6),6);for(const a of pools){let first;try{first=await quote(usdc,weth,a.fee,input,block)}catch{failed++;continue}for(const b of pools){if(a.address===b.address)continue;try{const returned=await quote(weth,usdc,b.fee,first,block);const net=Number(formatUnits(returned-input,6))-q*loan-gas;const row={q,net,a:a.fee,b:b.fee};ok++;if(!best||net>best.net)best=row;if(net>=target&&net>0)hits.push(row)}catch{failed++}status.textContent="Block "+block+" · "+ok+" round trips quoted · "+failed+" failed";}}}
- hits.sort((a,b)=>b.net-a.net);for(const hit of hits.slice(0,20)){const e=document.createElement("div");e.className="card";e.textContent="QUOTE ESTIMATE "+usd(hit.net)+" · Input "+usd(hit.q)+" · Fee tiers "+hit.a/10000+"% → "+hit.b/10000+"%";out.append(e)}
- if(!hits.length){const e=document.createElement("div");e.className="empty";e.textContent=best?"No qualifying quote. Best tested net: "+usd(best.net):"No successful round-trip quotes.";out.append(e)}
- status.textContent="Block "+block+" · "+pools.length+" active fee-tier pools · "+ok+" quoted routes · "+failed+" failures. Separate swap quotes only; loan fee and gas assumed. No atomic simulation or loan availability check.";
- }catch(e){status.textContent="On-chain scan unavailable: "+String(e.shortMessage||e.message||e)}finally{btn.disabled=false}};
+const U="0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",W="0x4200000000000000000000000000000000000006",B="0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf";
+const uni="0x33128a8fc17869897dce68ed026d694621f6fdfd",uq="0x3d4e44eb1374240ce5f1b871ab261cd16335b76a",af="0x420dd381b31aef6683db6b902084cb0ffece40da",sf="0x5e7bb104d84c7cb9b682aac2f3d509f5f406809a",sq="0x254cf9e1e6e233aa1ac962cb9b05b2cfeaae15b0",ap="0xa238dd80c259a72e81d7e4664a9801593f98d1c5",at="0x4e65fe4dba92790696d040ac24aa414708f5c0ab";
+const uniF=parseAbi(["function getPool(address,address,uint24) view returns (address)"]),aeroF=parseAbi(["function getPool(address,address,bool) view returns (address)"]),slipF=parseAbi(["function getPool(address,address,int24) view returns (address)"]),aeroP=parseAbi(["function getAmountOut(uint256,address) view returns (uint256)"]),clP=parseAbi(["function liquidity() view returns (uint128)"]),uniQ=parseAbi(["function quoteExactInputSingle((address tokenIn,address tokenOut,uint256 amountIn,uint24 fee,uint160 sqrtPriceLimitX96) params) returns (uint256,uint160,uint32,uint256)"]),slipQ=parseAbi(["function quoteExactInputSingle((address tokenIn,address tokenOut,uint256 amount,int24 tickSpacing,uint160 sqrtPriceLimitX96) params) returns (uint256,uint160,uint32,uint256)"]),aave=parseAbi(["function FLASHLOAN_PREMIUM_TOTAL() view returns (uint128)","function getConfiguration(address) view returns (uint256)"]),erc=parseAbi(["function balanceOf(address) view returns (uint256)"]);
+const S=document.getElementById("chainStatus"),O=document.getElementById("chainResults"),btn=document.getElementById("chainBtn"),auto=document.getElementById("chainAuto");
+let running=false,loop=false,epoch=0,total=0,scans=0,failTotal=0;
+const read=(address,abi,functionName,args,blockNumber)=>client.readContract({address,abi,functionName,args,blockNumber});
+const symbol=a=>a===U?"USDC":a===W?"WETH":"cbBTC";
+const money=n=>usd(n);
+async function discover(a,b,block){
+ const jobs=[...[100,500,3000,10000].map(k=>({kind:"Uni V3",k,f:uni,abi:uniF})),...[false,true].map(k=>({kind:"Aerodrome",k,f:af,abi:aeroF})),...[50,100,200].map(k=>({kind:"Slipstream",k,f:sf,abi:slipF}))];
+ const found=[];let errors=0;
+ // Sequential to reduce public RPC rate pressure.
+ for(const j of jobs){try{const id=(await read(j.f,j.abi,"getPool",[a,b,j.k],block)).toLowerCase();if(/^0x0{40}$/.test(id))continue;if(j.kind!=="Aerodrome"&&await read(id,clP,"liquidity",[],block)===0n)continue;found.push({...j,id,a,b})}catch{errors++}}
+ return {found,errors};
+}
+async function quote(p,a,b,q,block){
+ if(p.kind==="Aerodrome")return read(p.id,aeroP,"getAmountOut",[q,a],block);
+ const slip=p.kind==="Slipstream",args=slip?{tokenIn:a,tokenOut:b,amount:q,tickSpacing:p.k,sqrtPriceLimitX96:0n}:{tokenIn:a,tokenOut:b,amountIn:q,fee:p.k,sqrtPriceLimitX96:0n};
+ const {result}=await client.simulateContract({address:slip?sq:uq,abi:slip?slipQ:uniQ,functionName:"quoteExactInputSingle",args:[args],blockNumber:block});return result[0];
+}
+function other(p,a){return p.a===a?p.b:p.a}
+function has(p,a){return p.a===a||p.b===a}
+function label(p){return p.kind+" "+(p.kind==="Uni V3"?p.k/10000+"%":p.kind==="Slipstream"?"tick "+p.k:p.k?"stable":"volatile")}
+async function run(){
+ if(running)return;running=true;btn.disabled=true;O.replaceChildren();document.getElementById("bestQuotes").textContent="";document.getElementById("funding").textContent="Reading funding data…";let ok=0,failed=0;
+ try{
+ if(await client.getChainId()!==8453)throw Error("Wrong chain");
+ const block=await client.getBlockNumber(),cap=Number(el("maxLoan").value),target=Number(el("minProfit").value),gas=Number(el("gasReserve").value);
+ if(![cap,target,gas].every(Number.isFinite)||cap<1||target<0||gas<0)throw Error("Invalid settings");
+ const [premium,config,balance,gasPrice]=await Promise.all([read(ap,aave,"FLASHLOAN_PREMIUM_TOTAL",[],block),read(ap,aave,"getConfiguration",[U],block),read(U,erc,"balanceOf",[at],block),client.getGasPrice()]);
+ const enabled=Boolean((config>>63n)&1n)&&Boolean((config>>56n)&1n)&&!Boolean((config>>60n)&1n),available=Number(formatUnits(balance,6)),limit=Math.min(cap,available);
+ document.getElementById("funding").textContent="Aave USDC · reserve balance "+money(available)+" · flash loan "+(enabled?"enabled":"disabled")+" · premium "+Number(premium)/100+"% · RPC gas price "+formatUnits(gasPrice,9)+" gwei. Gas reserve still assumed; balance is not a guaranteed loan.";
+ if(!enabled||limit<1){S.textContent="No eligible Aave funding under current reserve screen.";return}
+ const pools=[];for(const [a,b] of [[U,W],[U,B],[W,B]]){S.textContent="Discovering "+symbol(a)+"/"+symbol(b)+" at block "+block;const d=await discover(a,b,block);pools.push(...d.found);failed+=d.errors}
+ const sizes=[1000,10000,100000,1000000].filter(q=>q<=limit);if(!sizes.includes(limit))sizes.push(limit);
+ let best=[],hits=[],calls=0;const maxCalls=240;
+ // Cache identical legs, keep bounded calls and prioritize two-leg routes.
+ const cache=new Map();
+ async function get(p,a,b,q){const key=[p.id,a,b,q].join(":");if(!cache.has(key)){if(calls>=maxCalls)throw Error("budget");calls++;cache.set(key,quote(p,a,b,q,block).catch(()=>null))}return cache.get(key)}
+ const routes=[];for(const a of pools.filter(p=>has(p,U))){const x=other(a,U);for(const b of pools.filter(p=>p.id!==a.id&&has(p,x))){const y=other(b,x);if(y===U)routes.push([a,b]);else for(const c of pools.filter(p=>p.id!==a.id&&p.id!==b.id&&has(p,y)&&other(p,y)===U))routes.push([a,b,c])}}
+ // Round-robin by route length and size; prioritize cross-protocol routes.
+ routes.sort((a,b)=>a.length-b.length||Number(a[0].kind===a[1].kind)-Number(b[0].kind===b[1].kind));
+ let tested2=0,tested3=0,attempted=0;const tasks=[];
+ for(const q of sizes)for(const len of [2,3]){const subset=routes.filter(r=>r.length===len);for(let i=0;i<Math.min(subset.length, len===2?12:8);i++)tasks.push({q,route:subset[i]})}
+ for(const {q,route} of tasks){if(calls>=maxCalls)break;attempted++;const input=parseUnits(q.toFixed(6),6);let a=U,amount=input,valid=true,path=["USDC"];
+ try{for(const p of route){const b=other(p,a);amount=await get(p,a,b,amount);if(amount===null||amount<=0n){valid=false;break}a=b;path.push(symbol(a))}}catch{valid=false}
+ if(!valid){failed++;continue}
+ const fee=(input*premium+5000n)/10000n,net=Number(formatUnits(amount-input-fee,6))-gas;
+ const row={q,net,path:path.join(" → "),venues:route.map(label).join(" → ")};ok++;if(route.length===2)tested2++;else tested3++;best.push(row);if(net>=target&&net>0)hits.push(row);
+ S.textContent="Block "+block+" · "+ok+" quotes · "+calls+"/"+maxCalls+" swap calls";
+ }
+ best.sort((a,b)=>b.net-a.net);hits.sort((a,b)=>b.net-a.net);
+ for(const hit of hits.slice(0,20)){const e=document.createElement("div");e.className="card";e.textContent="UNVERIFIED QUOTE ALERT "+money(hit.net)+" · "+money(hit.q)+" input · "+hit.path+" · "+hit.venues;O.append(e)}
+ if(!hits.length){const e=document.createElement("div");e.className="empty";e.textContent=best.length?"No quote meets "+money(target)+". Best tested net: "+money(best[0].net):"No successful route quotes.";O.append(e)}
+ const rank=document.getElementById("bestQuotes");for(const row of best.slice(0,5)){const e=document.createElement("p");e.textContent=money(row.net)+" · "+money(row.q)+" · "+row.path+" · "+row.venues;rank.append(e)}
+ S.textContent="Block "+block+" · "+pools.length+" pools · "+tested2+" two-leg / "+tested3+" three-leg quotes · "+failed+" failures · "+attempted+"/"+tasks.length+" sampled tasks. Separate quotes, not atomic simulation.";
+ }catch(e){S.textContent="On-chain scan unavailable: "+String(e.shortMessage||e.message||e)}
+ finally{total+=ok;failTotal+=failed;scans++;document.getElementById("session").textContent="Session: "+scans+" scan attempts · "+total+" successful round trips · "+failTotal+" failures";running=false;btn.disabled=false}
+}
+btn.onclick=run;
+auto.onclick=async()=>{loop=!loop;const generation=++epoch;auto.textContent=loop?"Stop on-chain auto":"Start on-chain auto";if(!loop)return;while(loop&&generation===epoch){if(!document.hidden&&!running)await run();await new Promise(r=>setTimeout(r,60000));}};
 </script><script>setTimeout(()=>{const b=document.getElementById("chainBtn");if(!b.onclick)document.getElementById("chainStatus").textContent="Quote library not loaded. Refresh or check network access."},10000)</script></body></html>
