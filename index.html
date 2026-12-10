@@ -14,30 +14,56 @@ button{background:#245fdb;color:white;border:0;border-radius:10px;padding:12px 1
 @media(max-width:650px){.grid{grid-template-columns:1fr 1fr}.controls{grid-template-columns:1fr 1fr}.controls label:last-child{grid-column:1/-1}}
 </style></head>
 <body><main>
-<header><div><h1>Base Arbitrage Monitor</h1><div class="muted">Base network · public market data · read-only prototype</div></div><span class="badge">WALLET: NOT CONNECTED · EXECUTION: OFF</span></header>
-<div class="notice"><strong>Monitoring only.</strong> This page never connects to a wallet, signs transactions, borrows funds, or executes trades. A price spread is only a research lead—not guaranteed or executable profit. Trade size, pool depth, AMM price impact, DEX fees, flash-loan availability, MEV and gas must be modeled before an opportunity can be called profitable.</div>
-<div class="grid"><div class="card"><div class="label">Base pools loaded</div><div class="value" id="poolCount">—</div></div><div class="card"><div class="label">Pairs with multiple pools</div><div class="value" id="candidateCount">—</div></div><div class="card"><div class="label">Verified ≥ minimum net profit</div><div class="value" id="qualifiedCount">0</div></div></div>
-<div class="controls"><label>Minimum net profit target (USD)<input id="minProfit" type="number" min="0" step="100" value="5000"></label><label>Assumed loan fee (%)<input id="loanFee" type="number" min="0" step="0.01" value="0.05"></label><label>Gas / execution reserve (USD)<input id="gasReserve" type="number" min="0" step="0.1" value="2"></label></div>
-<div class="actions"><button id="scanBtn">Scan Base markets</button><span class="status" id="status">Ready. No wallet required.</span></div><div id="results" class="results"><div class="empty">Tap “Scan Base markets” to fetch public pool listings.</div></div>
-<footer>Data source: DexScreener public search API. This prototype searches a small set of common asset queries and compares reported pool token prices. It is not a full-chain scanner and does not calculate executable P&amp;L. The loan-fee and gas inputs are placeholders for later modeling; they are not live quotes. “Verified” remains zero until depth-aware trade simulation and current protocol/fee data are implemented.</footer>
+<header><div><h1>Base Arbitrage Monitor</h1><div class="muted">Base network · public market data · read-only research engine v2</div></div><span class="badge">WALLET: NOT CONNECTED · EXECUTION: OFF</span></header>
+<div class="notice"><strong>Research estimates only.</strong> Model assumes two balanced constant-product pools and user-entered fees. Actual concentrated/stable liquidity, live quotes, loan availability and atomic execution are not verified. No wallet or trades.</div>
+<div class="grid"><div class="card"><div class="label">Base pools loaded</div><div class="value" id="poolCount">—</div></div><div class="card"><div class="label">Eligible pool routes</div><div class="value" id="candidateCount">—</div></div><div class="card"><div class="label">Modeled ≥ minimum net profit</div><div class="value" id="qualifiedCount">0</div></div></div>
+<div class="controls"><label>Minimum net profit target (USD)<input id="minProfit" type="number" min="0" step="100" value="5000"></label><label>Assumed loan fee (%)<input id="loanFee" type="number" min="0" step="0.01" value="0.05"></label><label>Gas / execution reserve (USD)<input id="gasReserve" type="number" min="0" step="0.1" value="2"></label><label>Assumed DEX fee per swap (%)<input id="dexFee" type="number" min="0" max="99" step="0.01" value="0.3"></label><label>Minimum pool liquidity (USD)<input id="minLiq" type="number" min="0" value="100000"></label><label>Maximum hypothetical loan (USD)<input id="maxLoan" type="number" min="1" value="1000000"></label></div>
+<div class="actions"><button id="scanBtn">Scan Base markets</button><button id="autoBtn">Start auto scan</button><span class="status" id="status">Ready. No wallet required.</span></div><div id="results" class="results"><div class="empty">Tap “Scan Base markets” to fetch public pool listings.</div></div>
+<div class="card" style="margin-top:16px"><strong>Recent qualifying model estimates</strong><div id="history" class="details"></div></div><footer>DexScreener search data, limited asset coverage. Estimated reserves are derived from reported USD liquidity and relative prices, not on-chain reserves. All routes use a hypothetical constant-product model, including pools that may use different curves. Fees and loan cap are assumptions, not quotes. No verified opportunities or executable transactions. Auto scan runs only while this page is visible; iOS may suspend it.</footer>
 </main>
 <script>
-const queries=["WETH USDC","USDC WETH","cbBTC USDC","USDC cbBTC","DAI USDC","USDC DAI"];
-const el=id=>document.getElementById(id);
-const usd=n=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:4}).format(n);
-const key=p=>[p.baseToken?.symbol||"",p.quoteToken?.symbol||""].sort().join("/");
-async function scan(){
- const b=el("scanBtn");b.disabled=true;el("status").textContent="Loading public Base pool listings…";el("results").innerHTML='<div class="empty">Scanning…</div>';
- try{
-  const data=await Promise.all(queries.map(q=>fetch("https://api.dexscreener.com/latest/dex/search/?q="+encodeURIComponent(q)).then(r=>{if(!r.ok)throw Error("Market-data service returned "+r.status);return r.json()})));
-  const pools=[...new Map(data.flatMap(x=>x.pairs||[]).filter(p=>p.chainId==="base"&&Number(p.priceUsd)>0).map(p=>[p.pairAddress,p])).values()];
-  const groups={};for(const p of pools)(groups[key(p)]??=[]).push(p);
-  const candidates=[];for(const [pair,ps] of Object.entries(groups)){if(ps.length<2)continue;ps.sort((a,b)=>Number(a.priceUsd)-Number(b.priceUsd));const lo=ps[0],hi=ps[ps.length-1];const spread=(Number(hi.priceUsd)/Number(lo.priceUsd)-1)*100;if(spread>0)candidates.push({pair,lo,hi,spread})}
-  candidates.sort((a,b)=>b.spread-a.spread);el("poolCount").textContent=pools.length;el("candidateCount").textContent=candidates.length;el("qualifiedCount").textContent="0";
-  el("results").innerHTML=candidates.length?candidates.slice(0,25).map(c=>'<article class="row"><div><div class="pair">'+c.pair+'</div><div class="muted">'+(c.lo.dexId||"DEX A")+' → '+(c.hi.dexId||"DEX B")+'</div></div><div class="spread">+'+c.spread.toFixed(3)+'%</div><div class="details">Pool prices: '+usd(Number(c.lo.priceUsd))+' vs '+usd(Number(c.hi.priceUsd))+'<br>24h pool volumes: '+usd(Number(c.lo.volume?.h24||0))+' / '+usd(Number(c.hi.volume?.h24||0))+'<br><a style="color:#9fc2ff" target="_blank" rel="noopener" href="https://dexscreener.com/base/'+c.lo.pairAddress+'">Inspect first pool</a> · <a style="color:#9fc2ff" target="_blank" rel="noopener" href="https://dexscreener.com/base/'+c.hi.pairAddress+'">Inspect second pool</a><br><strong>Not a profit estimate:</strong> token direction, liquidity, fees, slippage and loan support are not yet simulated.</div></article>').join(""):'<div class="empty">No matching pairs with multiple pools found in this limited scan. Try again later.</div>';
-  el("status").textContent="Scan completed at "+new Date().toLocaleTimeString()+". "+pools.length+" unique Base pools.";
- }catch(e){el("results").innerHTML='<div class="empty">Scan failed: '+String(e.message||e)+'</div>';el("status").textContent="Unable to load data. Try again."}
- finally{b.disabled=false}
+"use strict";
+const queries=["WETH USDC","cbBTC USDC","DAI USDC","USDbC USDC","AERO USDC","wstETH WETH","cbETH WETH","WETH USDbC","USDT USDC","tBTC cbBTC"];
+const el=id=>document.getElementById(id), usd=n=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:2}).format(n);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const address=s=>/^0x[0-9a-f]{40}$/i.test(s||"");
+const stable="0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
+let busy=false,timer=null,history=[];
+try{history=JSON.parse(localStorage.getItem("base-model-history")||"[]");if(!Array.isArray(history))history=[]}catch{}
+function showHistory(){el("history").innerHTML=history.length?history.slice(0,20).map(x=>esc(x.time)+" · "+esc(x.route)+" · "+esc(usd(x.net))).join("<br>"):"No qualifying estimates recorded."}
+function normalize(p){
+ const a=p.baseToken?.address?.toLowerCase(),b=p.quoteToken?.address?.toLowerCase(),n=Number(p.priceNative),liq=Number(p.liquidity?.usd),v=Number(p.volume?.h24),tx=Number(p.txns?.h1?.buys||0)+Number(p.txns?.h1?.sells||0);
+ if(!address(a)||!address(b)||!address(p.pairAddress)||a===b||!(n>0&&liq>0&&v>=1000&&tx>0))return null;
+ // Restrict modeled routes to canonical USDC, so input/output units are USDC.
+ if(a!==stable&&b!==stable)return null;
+ const token=a===stable?b:a, price=a===stable?1/n:n;
+ if(!Number.isFinite(price)||price<=0)return null;
+ return {token, symbol:a===stable?p.quoteToken.symbol:p.baseToken.symbol, price,liq,dex:p.dexId||"DEX",id:p.pairAddress};
 }
-el("scanBtn").addEventListener("click",scan);
+function model(lo,hi,fee,loanFee,gas,cap){
+ // USDC reserve approximated as half reported pool USD liquidity.
+ const x=lo.liq/2,y=x/lo.price,u=hi.liq/2/hi.price,v=hi.liq/2,k=1-fee;
+ const pnl=q=>{const token=y*(q*k)/(x+q*k),out=v*(token*k)/(u+token*k);return out-q*(1+loanFee)-gas};
+ // Concave constant-product round trip; ternary search for best size.
+ let l=0,r=cap;for(let i=0;i<80;i++){const a=l+(r-l)/3,b=r-(r-l)/3;if(pnl(a)<pnl(b))l=a;else r=b}
+ const q=(l+r)/2;return {q,net:pnl(q)};
+}
+async function scan(){
+ if(busy)return;busy=true;el("scanBtn").disabled=true;el("status").textContent="Scanning public pool listings…";
+ try{
+ const target=Number(el("minProfit").value),loanFee=Number(el("loanFee").value)/100,fee=Number(el("dexFee").value)/100,gas=Number(el("gasReserve").value),min=Number(el("minLiq").value),cap=Number(el("maxLoan").value);
+ if(![target,loanFee,fee,gas,min,cap].every(Number.isFinite)||Math.min(target,loanFee,fee,gas,min)<0||fee>=1||cap<=0)throw Error("Check model inputs.");
+ const data=await Promise.allSettled(queries.map(async q=>{const r=await fetch("https://api.dexscreener.com/latest/dex/search/?q="+encodeURIComponent(q),{signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error("HTTP "+r.status);return r.json()}));
+ const good=data.filter(x=>x.status==="fulfilled");if(!good.length)throw Error("All market data requests failed.");
+ const raw=[...new Map(good.flatMap(x=>x.value.pairs||[]).filter(p=>p.chainId==="base"&&address(p.pairAddress)).map(p=>[p.pairAddress.toLowerCase(),p])).values()];
+ const groups=new Map();for(const p of raw){const n=normalize(p);if(n&&n.liq>=min){if(!groups.has(n.token))groups.set(n.token,[]);groups.get(n.token).push(n)}}
+ let routes=[];for(const ps of groups.values())for(const lo of ps)for(const hi of ps){if(lo.id===hi.id||lo.price>=hi.price)continue;const m=model(lo,hi,fee,loanFee,gas,cap);routes.push({lo,hi,...m,spread:(hi.price/lo.price-1)*100})}
+ routes.sort((a,b)=>b.net-a.net);const hits=routes.filter(x=>x.net>=target&&x.net>0);
+ el("poolCount").textContent=raw.length;el("candidateCount").textContent=routes.length;el("qualifiedCount").textContent=hits.length;
+ el("results").innerHTML=hits.length?hits.slice(0,30).map(c=>'<article class="row"><div><div class="pair">'+esc(c.lo.symbol)+'/USDC</div><div class="muted">'+esc(c.lo.dex)+' → '+esc(c.hi.dex)+'</div></div><div class="spread">'+usd(c.net)+'</div><div class="details">Hypothetical loan: '+usd(c.q)+'<br>Spot spread: '+c.spread.toFixed(3)+'%<br>Reported pool liquidity: '+usd(c.lo.liq)+' / '+usd(c.hi.liq)+'<br>Token: '+esc(c.lo.token)+'<br><a href="https://dexscreener.com/base/'+c.lo.id+'" target="_blank" rel="noopener">Buy pool</a> · <a href="https://dexscreener.com/base/'+c.hi.id+'" target="_blank" rel="noopener">Sell pool</a><br><strong>Unverified model estimate, not executable profit.</strong></div></article>').join(""):'<div class="empty">No modeled routes meet '+usd(target)+'. '+(routes.length?'Best modeled net: '+usd(routes[0].net):'No eligible routes after liquidity, activity and token filters.')+'</div>';
+ history=[...hits.slice(0,10).map(c=>({time:new Date().toLocaleString(),route:c.lo.symbol+" "+c.lo.dex+" → "+c.hi.dex,net:c.net})),...history].slice(0,50);try{localStorage.setItem("base-model-history",JSON.stringify(history))}catch{}showHistory();
+ el("status").textContent="Scan "+new Date().toLocaleTimeString()+" · "+good.length+"/"+queries.length+" searches succeeded.";
+ }catch(e){el("status").textContent="Scan failed: "+String(e.message||e);el("results").textContent="No current results.";for(const id of ["poolCount","candidateCount","qualifiedCount"])el(id).textContent="—"}finally{busy=false;el("scanBtn").disabled=false}
+}
+el("scanBtn").onclick=scan;el("autoBtn").onclick=()=>{if(timer){clearInterval(timer);timer=null;el("autoBtn").textContent="Start auto scan"}else{timer=setInterval(()=>{if(!document.hidden)scan()},15000);el("autoBtn").textContent="Stop auto scan";scan()}};showHistory();
 </script></body></html>
