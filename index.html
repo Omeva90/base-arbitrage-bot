@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827"><title>Base Arbitrage Monitor</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#121d2e;--line:#26364d;--muted:#9aabc2;--text:#edf4ff;--green:#42d392;--amber:#ffdda4}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}main{max-width:960px;margin:auto;padding:22px 16px 48px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}h1{font-size:24px;margin:0 0 6px}.muted,.label{color:var(--muted)}.badge{border:1px solid var(--line);border-radius:30px;padding:8px 12px;font-size:12px}
+.notice{margin:18px 0;padding:13px;border:1px solid #775b2b;background:#302515;border-radius:12px;color:var(--amber);line-height:1.5}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0}.card,.controls,.row{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px}.label{font-size:12px}.value{font-size:23px;font-weight:700;margin-top:7px}
+.controls{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}label{display:block;color:var(--muted);font-size:12px}input{width:100%;margin-top:7px;background:#0b1423;color:var(--text);border:1px solid var(--line);border-radius:9px;padding:11px;font-size:15px}
+button{background:#245fdb;color:white;border:0;border-radius:10px;padding:12px 16px;font-size:15px;font-weight:650}button:disabled{opacity:.5}.actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:14px 0}.status{font-size:13px;color:var(--muted)}.results{display:grid;gap:10px;margin-top:14px}.row{display:grid;grid-template-columns:1fr auto;gap:8px}.pair{font-weight:700;font-size:17px}.spread{font-size:19px;font-weight:750;color:var(--green);text-align:right}.details{grid-column:1/-1;color:var(--muted);font-size:13px;line-height:1.6}.empty{padding:24px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:14px}footer{margin-top:25px;color:var(--muted);font-size:12px;line-height:1.6}
+@media(max-width:650px){.grid{grid-template-columns:1fr 1fr}.controls{grid-template-columns:1fr 1fr}.controls label:last-child{grid-column:1/-1}}
+</style></head>
+<body><main>
+<header><div><h1>Base Arbitrage Monitor</h1><div class="muted">Base network · public market data · read-only prototype</div></div><span class="badge">WALLET: NOT CONNECTED · EXECUTION: OFF</span></header>
+<div class="notice"><strong>Monitoring only.</strong> This page never connects to a wallet, signs transactions, borrows funds, or executes trades. A price spread is only a research lead—not guaranteed or executable profit. Trade size, pool depth, AMM price impact, DEX fees, flash-loan availability, MEV and gas must be modeled before an opportunity can be called profitable.</div>
+<div class="grid"><div class="card"><div class="label">Base pools loaded</div><div class="value" id="poolCount">—</div></div><div class="card"><div class="label">Pairs with multiple pools</div><div class="value" id="candidateCount">—</div></div><div class="card"><div class="label">Verified ≥ minimum net profit</div><div class="value" id="qualifiedCount">0</div></div></div>
+<div class="controls"><label>Minimum net profit target (USD)<input id="minProfit" type="number" min="0" step="100" value="5000"></label><label>Assumed loan fee (%)<input id="loanFee" type="number" min="0" step="0.01" value="0.05"></label><label>Gas / execution reserve (USD)<input id="gasReserve" type="number" min="0" step="0.1" value="2"></label></div>
+<div class="actions"><button id="scanBtn">Scan Base markets</button><span class="status" id="status">Ready. No wallet required.</span></div><div id="results" class="results"><div class="empty">Tap “Scan Base markets” to fetch public pool listings.</div></div>
+<footer>Data source: DexScreener public search API. This prototype searches a small set of common asset queries and compares reported pool token prices. It is not a full-chain scanner and does not calculate executable P&amp;L. The loan-fee and gas inputs are placeholders for later modeling; they are not live quotes. “Verified” remains zero until depth-aware trade simulation and current protocol/fee data are implemented.</footer>
+</main>
+<script>
+const queries=["WETH USDC","USDC WETH","cbBTC USDC","USDC cbBTC","DAI USDC","USDC DAI"];
+const el=id=>document.getElementById(id);
+const usd=n=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:4}).format(n);
+const key=p=>[p.baseToken?.symbol||"",p.quoteToken?.symbol||""].sort().join("/");
+async function scan(){
+ const b=el("scanBtn");b.disabled=true;el("status").textContent="Loading public Base pool listings…";el("results").innerHTML='<div class="empty">Scanning…</div>';
+ try{
+  const data=await Promise.all(queries.map(q=>fetch("https://api.dexscreener.com/latest/dex/search/?q="+encodeURIComponent(q)).then(r=>{if(!r.ok)throw Error("Market-data service returned "+r.status);return r.json()})));
+  const pools=[...new Map(data.flatMap(x=>x.pairs||[]).filter(p=>p.chainId==="base"&&Number(p.priceUsd)>0).map(p=>[p.pairAddress,p])).values()];
+  const groups={};for(const p of pools)(groups[key(p)]??=[]).push(p);
+  const candidates=[];for(const [pair,ps] of Object.entries(groups)){if(ps.length<2)continue;ps.sort((a,b)=>Number(a.priceUsd)-Number(b.priceUsd));const lo=ps[0],hi=ps[ps.length-1];const spread=(Number(hi.priceUsd)/Number(lo.priceUsd)-1)*100;if(spread>0)candidates.push({pair,lo,hi,spread})}
+  candidates.sort((a,b)=>b.spread-a.spread);el("poolCount").textContent=pools.length;el("candidateCount").textContent=candidates.length;el("qualifiedCount").textContent="0";
+  el("results").innerHTML=candidates.length?candidates.slice(0,25).map(c=>'<article class="row"><div><div class="pair">'+c.pair+'</div><div class="muted">'+(c.lo.dexId||"DEX A")+' → '+(c.hi.dexId||"DEX B")+'</div></div><div class="spread">+'+c.spread.toFixed(3)+'%</div><div class="details">Pool prices: '+usd(Number(c.lo.priceUsd))+' vs '+usd(Number(c.hi.priceUsd))+'<br>24h pool volumes: '+usd(Number(c.lo.volume?.h24||0))+' / '+usd(Number(c.hi.volume?.h24||0))+'<br><a style="color:#9fc2ff" target="_blank" rel="noopener" href="https://dexscreener.com/base/'+c.lo.pairAddress+'">Inspect first pool</a> · <a style="color:#9fc2ff" target="_blank" rel="noopener" href="https://dexscreener.com/base/'+c.hi.pairAddress+'">Inspect second pool</a><br><strong>Not a profit estimate:</strong> token direction, liquidity, fees, slippage and loan support are not yet simulated.</div></article>').join(""):'<div class="empty">No matching pairs with multiple pools found in this limited scan. Try again later.</div>';
+  el("status").textContent="Scan completed at "+new Date().toLocaleTimeString()+". "+pools.length+" unique Base pools.";
+ }catch(e){el("results").innerHTML='<div class="empty">Scan failed: '+String(e.message||e)+'</div>';el("status").textContent="Unable to load data. Try again."}
+ finally{b.disabled=false}
+}
+el("scanBtn").addEventListener("click",scan);
+</script></body></html>
