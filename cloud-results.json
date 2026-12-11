@@ -1,0 +1,34 @@
+{
+  "timestamp": "2026-12-11T00:09:16.719Z",
+  "status": "ok",
+  "searches": 14,
+  "queries": 14,
+  "pools": 120,
+  "routes": 69,
+  "best": {
+    "symbol": "AERO",
+    "buy": "aero",
+    "sell": "aero",
+    "input": 132.52867549510984,
+    "net": -1.8881334789867026
+  },
+  "hits": [],
+  "history": [
+    {
+      "timestamp": "2026-12-11T00:09:16.719Z",
+      "status": "ok",
+      "searches": 14,
+      "queries": 14,
+      "pools": 120,
+      "routes": 69,
+      "best": {
+        "symbol": "AERO",
+        "buy": "aero",
+        "sell": "aero",
+        "input": 132.52867549510984,
+        "net": -1.8881334789867026
+      },
+      "hits": []
+    }
+  ]
+}
