@@ -11,7 +11,7 @@ const routes=[];
 for(const ps of groups.values())for(const a of ps)for(const b of ps){if(a.id===b.id||a.price>=b.price)continue;const pnl=q=>{const x=a.l/2,y=x/a.price,u=b.l/2/b.price,v=b.l/2,k=.997,t=y*q*k/(x+q*k);return v*t*k/(u+t*k)-q*1.0005-2};let lo=0,hi=1e6;for(let i=0;i<60;i++){const x=(2*lo+hi)/3,y=(lo+2*hi)/3;if(pnl(x)<pnl(y))lo=x;else hi=y}const q=(lo+hi)/2;routes.push({symbol:a.symbol,buy:a.dex,sell:b.dex,input:q,net:pnl(q)})}
 routes.sort((a,b)=>b.net-a.net);
 let history=[];try{history=JSON.parse(await fs.readFile('cloud-results.json','utf8')).history||[]}catch{}
-const snapshot={timestamp:new Date().toISOString(),status:good.length===queries.length?'ok':good.length?'partial':'failed',searches:good.length,queries:queries.length,pools:pools.length,routes:routes.length,best:routes[0]||null,hits:routes.filter(x=>x.net>=5000).slice(0,20)};
+const snapshot={timestamp:new Date().toISOString(),status:good.length===queries.length?'ok':good.length?'partial':'failed',searches:good.length,queries:queries.length,pools:pools.length,routes:routes.length,best:routes[0]||null,hits:routes.filter(x=>x.net>0).slice(0,20)};
 history=[snapshot,...history].slice(0,48);
 await fs.writeFile('cloud-results.json',JSON.stringify({...snapshot,history},null,2)+'\n');
 console.log(JSON.stringify(snapshot));
