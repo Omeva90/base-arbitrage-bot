@@ -1,19 +1,35 @@
 {
-  "timestamp": "2026-12-11T15:08:43.934Z",
+  "timestamp": "2026-12-12T07:45:07.254Z",
   "status": "ok",
   "searches": 14,
   "queries": 14,
-  "pools": 117,
-  "routes": 69,
+  "pools": 118,
+  "routes": 77,
   "best": {
     "symbol": "cbBTC",
     "buy": "uniswap",
     "sell": "uniswap",
-    "input": 46.0193106986087,
-    "net": -1.9588782632665485
+    "input": 43.2697968656198,
+    "net": -1.964554655255597
   },
   "hits": [],
   "history": [
+    {
+      "timestamp": "2026-12-12T07:45:07.254Z",
+      "status": "ok",
+      "searches": 14,
+      "queries": 14,
+      "pools": 118,
+      "routes": 77,
+      "best": {
+        "symbol": "cbBTC",
+        "buy": "uniswap",
+        "sell": "uniswap",
+        "input": 43.2697968656198,
+        "net": -1.964554655255597
+      },
+      "hits": []
+    },
     {
       "timestamp": "2026-12-11T15:08:43.934Z",
       "status": "ok",
