@@ -1,19 +1,35 @@
 {
-  "timestamp": "2026-12-19T22:10:21.590Z",
+  "timestamp": "2026-12-20T00:58:36.449Z",
   "status": "ok",
   "searches": 14,
   "queries": 14,
-  "pools": 117,
-  "routes": 48,
+  "pools": 119,
+  "routes": 53,
   "best": {
     "symbol": "AERO",
-    "buy": "uniswap",
-    "sell": "aerodrome",
-    "input": 0.000013598608194682165,
-    "net": -2.0000000455863254
+    "buy": "aerodrome",
+    "sell": "uniswap",
+    "input": 55.37195936113706,
+    "net": -1.907179404186941
   },
   "hits": [],
   "history": [
+    {
+      "timestamp": "2026-12-20T00:58:36.449Z",
+      "status": "ok",
+      "searches": 14,
+      "queries": 14,
+      "pools": 119,
+      "routes": 53,
+      "best": {
+        "symbol": "AERO",
+        "buy": "aerodrome",
+        "sell": "uniswap",
+        "input": 55.37195936113706,
+        "net": -1.907179404186941
+      },
+      "hits": []
+    },
     {
       "timestamp": "2026-12-19T22:10:21.590Z",
       "status": "ok",
