@@ -1,19 +1,35 @@
 {
-  "timestamp": "2026-12-31T02:43:27.309Z",
+  "timestamp": "2026-12-31T10:56:50.303Z",
   "status": "ok",
   "searches": 14,
   "queries": 14,
-  "pools": 124,
-  "routes": 57,
+  "pools": 122,
+  "routes": 49,
   "best": {
     "symbol": "AERO",
     "buy": "aerodrome",
-    "sell": "aerodrome",
-    "input": 0.000013598608194682165,
-    "net": -2.0000000818210903
+    "sell": "uniswap",
+    "input": 56.614261750784,
+    "net": -1.9058557495243207
   },
   "hits": [],
   "history": [
+    {
+      "timestamp": "2026-12-31T10:56:50.303Z",
+      "status": "ok",
+      "searches": 14,
+      "queries": 14,
+      "pools": 122,
+      "routes": 49,
+      "best": {
+        "symbol": "AERO",
+        "buy": "aerodrome",
+        "sell": "uniswap",
+        "input": 56.614261750784,
+        "net": -1.9058557495243207
+      },
+      "hits": []
+    },
     {
       "timestamp": "2026-12-31T02:43:27.309Z",
       "status": "ok",
@@ -763,22 +779,6 @@
         "sell": "aero",
         "input": 48.798957048458114,
         "net": -1.9516064585813169
-      },
-      "hits": []
-    },
-    {
-      "timestamp": "2026-12-19T01:18:27.067Z",
-      "status": "ok",
-      "searches": 14,
-      "queries": 14,
-      "pools": 112,
-      "routes": 67,
-      "best": {
-        "symbol": "cbBTC",
-        "buy": "uniswap",
-        "sell": "pancakeswap",
-        "input": 59.313891299110416,
-        "net": -1.9259359855168157
       },
       "hits": []
     }
